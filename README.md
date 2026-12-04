@@ -13,10 +13,12 @@ browser, no typing IP addresses.
 
 ## What it does
 
-- **Auto-discovery** — finds the repeater on the current Wi-Fi (the device is the
-  hotspot's DHCP server, so its gateway address is tried first), plus the factory
-  default `192.168.4.1` and the last address that worked. Works after a factory
-  reset and after the subnet was changed.
+- **Auto-discovery that survives IP changes** — the app broadcasts a UDP
+  `TEMBED?` beacon (port 32227) that the firmware answers with its current
+  hotspot address, then falls back to the Wi-Fi gateway, the factory default
+  `192.168.4.1` and the last address that worked. If the device moves while the
+  app is open, the next refresh re-discovers it and follows the new IP. Works
+  after a factory reset and after the hotspot subnet was rotated.
 - **Live dashboard** — clients, hotspot and upstream IP, signal strength, MAC
   identity, battery, uptime and the number of IP changes, refreshed every 2.5 s.
 - **Change IP** — one button with a confirmation dialog. The device takes a new
@@ -44,7 +46,7 @@ Requirements: Android 8.0 (API 26) or newer.
 
 ## Use
 
-1. Flash firmware **2.2 or newer** from
+1. Flash firmware **2.3 or newer** from
    [tembed-thing](https://github.com/hackitwithseo/tembed-thing). Older builds do
    not have the `/api/*` endpoints.
 2. On the phone, join the repeater's hotspot (default `T-Embed-Net` /

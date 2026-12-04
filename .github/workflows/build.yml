@@ -44,7 +44,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view v1.0 > /dev/null 2>&1 || \
-            gh release create v1.0 tembed-remote.apk --title "T-Embed Remote 1.0" \
-              --notes "Android remote for the T-Embed CC1101 repeater. Needs firmware 2.2 or newer."
-          gh release upload v1.0 tembed-remote.apk --clobber
+          gh release view v1.1 > /dev/null 2>&1 || \
+            gh release create v1.1 tembed-remote.apk --title "T-Embed Remote 1.1" \
+              --notes "Finds the repeater after its IP changes: UDP beacon and mDNS, gateway fallback, automatic re-discovery. Needs firmware 2.3 or newer."
+          gh release upload v1.1 tembed-remote.apk --clobber

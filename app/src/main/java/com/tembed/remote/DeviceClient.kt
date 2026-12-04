@@ -7,12 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.BufferedReader
-import java.net.DatagramPacket
-import java.net.DatagramSocket
 import java.net.HttpURLConnection
-import java.net.Inet4Address
-import java.net.InetAddress
-import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.URLEncoder
 
@@ -56,11 +51,6 @@ sealed class ApiResult<out T> {
  */
 class DeviceClient(private val context: Context) {
 
-    private companion object {
-        const val DISC_PORT = 32227
-        const val DISC_MAGIC = "TEMBED?"
-    }
-
     private val cm = context.getSystemService(ConnectivityManager::class.java)
     private val prefs = context.getSharedPreferences("tembed", Context.MODE_PRIVATE)
 
@@ -101,81 +91,9 @@ class DeviceClient(private val context: Context) {
         return out.toList()
     }
 
-    /** Broadcast addresses of the Wi-Fi subnets, so a beacon reaches the AP. */
-    private fun wifiBroadcasts(): List<String> {
-        val out = LinkedHashSet<String>()
-        try {
-            cm.allNetworks.filter {
-                cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-            }.forEach { net ->
-                val lp = cm.getLinkProperties(net) ?: return@forEach
-                lp.linkAddresses.forEach { la ->
-                    val addr = la.address
-                    if (addr is Inet4Address && !addr.isLoopbackAddress) {
-                        val b = addr.address
-                        val ip = ((b[0].toLong() and 0xFF) shl 24) or
-                                ((b[1].toLong() and 0xFF) shl 16) or
-                                ((b[2].toLong() and 0xFF) shl 8) or
-                                (b[3].toLong() and 0xFF)
-                        val prefix = la.prefixLength.coerceIn(0, 32)
-                        val mask = if (prefix == 0) 0L else (0xFFFFFFFFL shl (32 - prefix)) and 0xFFFFFFFFL
-                        val bc = (ip or mask.inv()) and 0xFFFFFFFFL
-                        out += "${(bc shr 24) and 0xFF}.${(bc shr 16) and 0xFF}.${(bc shr 8) and 0xFF}.${bc and 0xFF}"
-                    }
-                }
-            }
-        } catch (_: Exception) {
-        }
-        return out.toList()
-    }
-
-    /**
-     * The repeater answers a UDP beacon with its current hotspot address, so the
-     * app still finds it after the IP or subnet changes.
-     */
-    private fun beaconHosts(timeoutMs: Int = 1000): List<String> {
-        val targets = LinkedHashSet<String>()
-        targets += "255.255.255.255"
-        targets += wifiBroadcasts()
-        targets += wifiGateways()
-        val found = LinkedHashSet<String>()
-        try {
-            DatagramSocket().use { sock ->
-                sock.broadcast = true
-                sock.soTimeout = 200
-                val msg = DISC_MAGIC.toByteArray(Charsets.US_ASCII)
-                for (t in targets) {
-                    try {
-                        sock.send(DatagramPacket(msg, msg.size, InetAddress.getByName(t), DISC_PORT))
-                    } catch (_: Exception) {
-                    }
-                }
-                val deadline = System.currentTimeMillis() + timeoutMs
-                val buf = ByteArray(1024)
-                while (System.currentTimeMillis() < deadline) {
-                    val pkt = DatagramPacket(buf, buf.size)
-                    try {
-                        sock.receive(pkt)
-                    } catch (_: SocketTimeoutException) {
-                        continue
-                    } catch (_: Exception) {
-                        break
-                    }
-                    val o = runCatching { JSONObject(String(pkt.data, 0, pkt.length)) }.getOrNull() ?: continue
-                    if (o.optBoolean("tembed")) {
-                        o.optString("ip").takeIf { it.isNotBlank() }?.let { found += it }
-                    }
-                }
-            }
-        } catch (_: Exception) {
-        }
-        return found.toList()
-    }
-
     suspend fun discover(): ApiResult<Pair<String, DeviceState>> = withContext(Dispatchers.IO) {
         bindWifi()
         val candidates = LinkedHashSet<String>()
-        beaconHosts().forEach { candidates += it }
         candidates += wifiGateways()
         candidates += "192.168.4.1"
         savedHost().takeIf { it.isNotBlank() }?.let { candidates += it }

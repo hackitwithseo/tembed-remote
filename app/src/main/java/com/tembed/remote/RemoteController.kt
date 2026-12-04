@@ -63,33 +63,14 @@ class RemoteController(context: Context) {
         busy = false
     }
 
-    /** Follow the device when its hotspot address changed. */
-    private fun adopt(ip: String) {
-        if (ip.isBlank() || ip == "-" || ip == host) return
-        host = ip
-        client.saveHost(ip)
-    }
-
     suspend fun refresh() {
         if (host.isBlank()) return
         when (val r = client.fetchState(host)) {
             is ApiResult.Ok -> {
-                adopt(r.value.apIp)
                 state = r.value
                 status = ConnStatus.ONLINE
             }
-            is ApiResult.Err -> {
-                // The saved address went stale: beacon for the device again.
-                status = ConnStatus.SCANNING
-                when (val d = client.discover()) {
-                    is ApiResult.Ok -> {
-                        host = d.value.first
-                        state = d.value.second
-                        status = ConnStatus.ONLINE
-                    }
-                    is ApiResult.Err -> status = ConnStatus.OFFLINE
-                }
-            }
+            is ApiResult.Err -> status = ConnStatus.OFFLINE
         }
     }
 

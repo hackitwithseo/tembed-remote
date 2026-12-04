@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -15,11 +18,15 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
-
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+
+      - name: Install Android SDK packages
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
@@ -31,3 +38,13 @@ jobs:
         with:
           name: tembed-remote-apk
           path: tembed-remote.apk
+
+      - name: Publish APK to the release
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view v1.0 > /dev/null 2>&1 || \
+            gh release create v1.0 tembed-remote.apk --title "T-Embed Remote 1.0" \
+              --notes "Android remote for the T-Embed CC1101 repeater. Needs firmware 2.2 or newer."
+          gh release upload v1.0 tembed-remote.apk --clobber
